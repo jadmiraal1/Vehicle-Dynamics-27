@@ -135,10 +135,17 @@ if ok
     remF = 1 - min(Fy_f/max(capF,1e-9), 1)^n_e;
     remR = 1 - min(Fy_r/max(capR,1e-9), 1)^n_e;
     FxF = p.mu_anisotropy*capF*max(remF,0)^(1/n_e);
-    FxR = FxF = p.mu_anisotropy*capR*max(remR,0)^(1/n_e);
-   % Fx_budget = p.mu_anisotropy * (capF*max(remF,0)^(1/n_e) + capR*max(remR,0)^(1/n_e));
-   % ok = m_eff*D <= Fx_budget + F_loss;         % losses help braking
+    FxR = p.mu_anisotropy*capR*max(remR,0)^(1/n_e);
+    [ok, locks] = brake_split(p,m_eff*D - F_loss, FxF, FxR);
+elseif Fy_f > capF 
+    locks = 'front';
+else
+    locks = 'rear';
 end
+    
+    
+    % Fx_budget = p.mu_anisotropy * (capF*max(remF,0)^(1/n_e) + capR*max(remR,0)^(1/n_e));
+   % ok = m_eff*D <= Fx_budget + F_loss;         % losses help braking
 end
 
 
