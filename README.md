@@ -95,8 +95,8 @@ car's mass changes; `vd_selftest` refuses to run on a stale artifact.
 | `tire_report` | tire-fit figures (needs TTC_Data) | tire_*.png |
 | `lap_report` | lap dashboard and energy budget | lap_dashboard_*.png, energy_budget.png |
 | `lap_replay` | animated lap | - |
-| `params_report` | every parameter with source and status | organization/vehicle_params_report_<CAR>.xlsx |
-
+| `params_report` | every parameter with source and status | organization/vehicle_params_report_<CAR>.xlsx 
+| `run_brake_bias_targets` | fixed brake bias: braking limit, front-lock-first check, cost of extra front bias | none |
 Each `run_*` script prints its results as one line per number (what it is, the
 value with units, and OK / TOO HIGH / ... where there is a requirement), then an
 **Assumes:** line stating what the numbers rest on. Read it before quoting a

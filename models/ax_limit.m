@@ -106,6 +106,6 @@ if Wr <= 0
 else
     mu2 = mu_of_load(p, [Wf Wr]/2/N_PER_LBF);
     capF = mu2(1)*Wf*p.mu_anisotropy;
-    capR = mu2(2)*Wr*p.mu_anisotropy;
+    capR = mu2(2)*Wr*p.mu_anisotropy;   % We don't just care about the total
 end
 end
