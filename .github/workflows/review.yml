@@ -1,0 +1,46 @@
+name: Review each push
+
+# Runs when a PR is opened and again on every push to it ("synchronize").
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Claude can read the code and comment on the PR, but not change the code.
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+
+    steps:
+      # Full history, so the previous and current commits can be compared.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+          # The agent's instructions. Edit this to change what it looks for.
+          prompt: |
+            Review PR ${{ github.event.pull_request.number }} in ${{ github.repository }}.
+            Previous head: "${{ github.event.before }}"
+            Current head: ${{ github.event.pull_request.head.sha }}
+
+            If the previous head is set and exists, review only
+            git diff <previous>..<current>. Otherwise review the full PR diff.
+            Read surrounding code when you need it to judge a change.
+
+            Report only bugs, security problems and broken edge cases, with the
+            input that triggers each one. Comment inline on the line concerned.
+            If there are none, say so in one PR comment.
+
+          # The only extra tools the agent may use.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(git diff:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*)"
