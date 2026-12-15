@@ -8,12 +8,14 @@ on:
     branches: ["**"]
 
 permissions:
-  contents: read          # read the code, comment on the commit
+  # Commenting on a commit needs write. Claude's own step never gets this token.
+  contents: write
   pull-requests: write    # find the branch's PR and comment on it
 
 jobs:
   review:
-    if: github.event.deleted == false
+    # Dependabot pushes don't get the repo's secrets, so they can't be reviewed.
+    if: github.event.deleted == false && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -71,16 +73,19 @@ jobs:
 
       - name: Install Claude Code
         if: steps.changes.outputs.review == 'true'
-        run: npm install -g @anthropic-ai/claude-code
+        # Pinned, so a new release can't change or break this unnoticed.
+        run: npm install -g @anthropic-ai/claude-code@2.1.347
 
       # Claude only gets tools that read files. It can't edit, run or post.
+      # --restricted limits it to files in this repo and ignores .claude/settings
+      # in the repo, which could otherwise run commands while the token is set.
       # Everything between the PROMPT markers is its instructions: edit freely.
       - name: Write the report
         if: steps.changes.outputs.review == 'true'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          claude -p --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" \
+          claude -p --restricted --strict-mcp-config --tools "Read,Grep,Glob" \
             > "$RUNNER_TEMP/review.md" <<'PROMPT' || { cat "$RUNNER_TEMP/review.md"; exit 1; }
           Write a report on one push to this repository.
 
@@ -93,17 +98,21 @@ jobs:
           The reader owns this project but did not write this code. They know
           undergraduate engineering and maths. After reading, they should be able
           to explain the change, defend it in a design review, and notice when
-          its results look wrong.
+          its results look wrong. Don't assume they know software or GitHub
+          jargon: define each such term in plain words the first time you use it.
 
-          Use these four sections:
+          Use exactly these three sections, and end after Problems with no quiz,
+          questions or closing summary:
 
           ## What changed
           Start with two or three sentences on what the push does and why, then
           cover every changed file: what it did before, what it does now, and
-          what that affects elsewhere. Group trivial edits. If the reason for a
+          what that affects elsewhere. Describe behaviour, not a line-by-line
+          tour, and group trivial edits. If the reason for a
           change isn't stated or clear from the code, say so instead of guessing.
 
           ## Concepts behind it
+          This is the main part of the report and should be the longest.
           Teach each technical concept the reader needs to understand the change,
           whether engineering, numerical or software, building from basics to how
           it is used here. For each one:
@@ -121,16 +130,12 @@ jobs:
           ## Problems
           Bugs, security problems and broken edge cases this push introduces,
           most serious first. Give the file and line, what goes wrong, and the
-          input that triggers it. Check units, signs and reference frames in any
+          input that triggers it. Label each one Confirmed (you can show it from
+          the code) or Suspected (say what would confirm it). Check units, signs and reference frames in any
           physics. If there are none, write: No problems found.
 
-          ## Check yourself
-          Three questions that test real understanding of this change, such as
-          predicting what happens to a result when an input changes. Put each
-          answer in a collapsed <details> block.
-
           Match the length to the change: a typo fix needs a few lines and no
-          Concepts or Check yourself section, a new model needs a full lesson.
+          Concepts section, a new model needs a full lesson.
           Stay under 50,000 characters. Write plainly, and don't bold words.
           Reply with only the report, in GitHub Markdown.
           PROMPT
