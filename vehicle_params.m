@@ -55,7 +55,16 @@ p.scenario.time_factor_endurance = 1.04;   % endurance laps (power-capped pace) 
 p.grip_model = 'axle';      % lateral limit: 'axle' (load-sensitive) | 'pointmass'
 p.long_model = 'combined';  % longitudinal: 'combined' (per-axle ellipse) | 'axle' | 'pointmass'
 p.slip_drag  = 'on';        % tire slip drag in corners (slip_drag): 'on' | 'off' (no cornering loss)
-p.brake_model = 'ideal';
+p.brake_model = 'fixed';    % braking: 'fixed' (the car's brake-torque split, brake_bias_f)
+                            %          | 'ideal' (every axle at its limit: upper bound)
+if strcmp(p.brake_model, 'fixed') && ~isfinite(p.brake_bias_f)
+    % A car whose bias is unknown (NaN in its config) falls back to ideal,
+    % loudly, rather than running a made-up split.
+    vd_warn('vehicle_params:noBrakeBias', ...
+        ['cars/config_%s.m has brake_bias_f = NaN (unknown). Braking uses the ' ...
+         'IDEAL split (an upper bound) until it is set.'], p.car);
+    p.brake_model = 'ideal';
+end
 
 % --- Per-corner camber (degrees, positive = the helpful lean) -------------
 % Zero by default. An input, not a suspension model: nothing computes camber

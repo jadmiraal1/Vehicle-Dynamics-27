@@ -129,6 +129,11 @@ c.cooling.thermal_mass_J_per_K = 16000; % coolant + motor + inverter heat capaci
 
 
 % -----BRAKES-----
-c.brake_bias_f = 0.65; % (65/35 split) CHOICE
+c.brake_bias_f = 0.725; % front share of brake TORQUE (balance-bar setting) [-]. From
+                        % run_brake_bias_targets (Dec 2026): smallest bias that keeps the
+                        % front locking first in a straight line and light trail braking,
+                        % covering CG/aero/grip uncertainty. No measured setting yet.
+                        % Torque, not tire force: the rear brakes also slow the motor
+                        % rotor, so 0.725 torque puts ~0.78 of the tire force on the front.
 
 end
