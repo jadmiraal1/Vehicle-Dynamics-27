@@ -190,6 +190,20 @@ p_sdx  = vd_set(p, 'slip_drag', 'off');
 v_sk   = corner_speed(p, k_sk);
 v_hold = corner_speed(p, k_sk, [], 'hold');
 
+% --- brakes: fixed brake-torque split (brake_split) ---------------------
+pBf = p;  pBf.brake_model = 'fixed';  pBf.brake_bias_f = 0.70;
+pBi = p;  pBi.brake_model = 'ideal';
+% With no spinning parts and no driveline drag, torque split = tire-force split.
+q0 = vd_set(pBf, 'I_wheel', 0, 'I_rotor', 0, 'b_driveline', 0, 'Tc_driveline', 0);
+R0 = road_loads(q0, 12);   [~, ~, Fx0] = brake_split(q0,  R0, 10, inf, inf, R0.F_ext);
+RB = road_loads(pBf, 12);  [~, ~, FxB] = brake_split(pBf, RB, 10, inf, inf, RB.F_ext);
+% The best fixed bias reaches the ideal limit; no bias beats it.
+b_grid = 0.55:0.005:0.85;
+a_grid = arrayfun(@(b) ax_limit(setfield(pBf, 'brake_bias_f', b), 12, 'brake'), b_grid); %#ok<SFLD>
+a_id12 = ax_limit(pBi, 12, 'brake');
+[~, lim_rear]  = ax_combined(setfield(pBf, 'brake_bias_f', 0.30), 12, 0, 'brake'); %#ok<SFLD>
+[~, lim_front] = ax_combined(setfield(pBf, 'brake_bias_f', 0.95), 12, 0, 'brake'); %#ok<SFLD>
+
 % --- scoring: a car faster than the whole field must take the maximum ------
 Fc = fsae_field(p.competition);
 
@@ -203,7 +217,7 @@ C = {
   'Brake bias = Xf + mu h/L',  out.bias_f,        p.mass_dist_f + out.cfg.D_design*p.h_cg/p.L
   'Mass sens = mu g h / t',    out.dWlat_per_kg,  out.cfg.mu*p.g*p.h_cg/out.cfg.t_mean
   'gg ay(v=0) = mu_y',         gg0.ay,            p.mu_y
-  'gg brake(0) w/ driveline',  gg0.ax_brake,      (p.mu_x + p.Crr + p.Tc_driveline/(p.Re*p.m*p.g))/p.k_rot
+  'gg brake(0) = mu_x + Crr',  gg0.ax_brake,      p.mu_x + p.Crr     % tires + rolling resistance stop m
   'skidpad ay = v^2/(R g)',    out2.ay_skid,      out2.v_skid^2/(out2.cfg.R_skid*p.g)
   'v_max = rev-limit formula', p.v_max,           (p.rpm_motor_max/p.gear_ratio)*(2*pi/60)*p.Re
   'corner_speed(0) = v_max',   corner_speed(p,0), p.v_max
@@ -218,6 +232,10 @@ C = {
   'long_model default combined', double(strcmp(p.long_model,'combined')), 1
   'ax_limit pmass = gg accel', ax_limit(p_lm, 12, 'accel'), g12.ax_accel
   'ax_limit pmass = gg brake', ax_limit(p_lm, 12, 'brake'), g12.ax_brake
+  'brake_model default fixed', double(strcmp(p.brake_model,'fixed') || ~isfinite(p.brake_bias_f)), 1
+  'brake: no inertia, torque=Fx', Fx0(1)/sum(Fx0),          0.70
+  'brake: tire Fx = m*D - F_ext', sum(FxB),                 p.m*10 - RB.F_ext
+  'brake: rotor shifts Fx front', double(FxB(1)/sum(FxB) > 0.70), 1
   % --- camber reduction: gamma = 0 must reproduce the pre-camber model ---
   'mu_of_load 2arg == 3arg@0', mu_of_load(p, Fz_t),          mu_of_load(p, Fz_t, 0)
   'axle_grip camber0 == base', G12c0.ay_lim_g,               G12.ay_lim_g
@@ -272,6 +290,11 @@ A = [A; {
   'ax brake axle < point mass',double(ax_limit(p,12,'brake') < ax_limit(p_lm,12,'brake')), 1, 0.5
   'combined(ay=0) = axle accel',ax_combined(p,12,0,'accel'), ax_limit(p,12,'accel'), 2e-3
   'combined(ay=0) = axle brake',ax_combined(p,12,0,'brake'), ax_limit(p,12,'brake'), 2e-3
+  'combined = axle brake, ideal',ax_combined(pBi,12,0,'brake'), ax_limit(pBi,12,'brake'), 2e-3
+  'fixed bias never beats ideal',double(max(a_grid) <= a_id12*(1+1e-6)), 1, 0.5
+  'best fixed bias ~= ideal',  max(a_grid)/a_id12,      1, 0.01
+  'bias 0.30: rear goes first',double(strcmp(lim_rear, 'rear')),   1, 0.5
+  'bias 0.95: front goes first',double(strcmp(lim_front, 'front')), 1, 0.5
   'combined falls with ay',    double(ax_combined(p,12,0.8*G12.ay_lim_g,'accel') < ax_combined(p,12,0,'accel')), 1, 0.5
   'motor map 96% island',      inr(motor_eff(2500,110), 0.945, 0.965), 1, 0.5
   'motor map high-torque band',inr(motor_eff(2500,220), 0.925, 0.945), 1, 0.5

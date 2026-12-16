@@ -36,8 +36,9 @@ c.lambda_Ca    = 0.90;    % lambda_KyA, belt -> track cornering-stiffness scalin
 c.Re           = 0.20;    % loaded tire radius [m]
 
 % --- Aero ---
-c.ClA          = 4.0;          % [m^2] set to the TR27 target; TR26 measured 1.301
-c.CdA          = c.ClA/2.5;    % [m^2] assumes package L/D = 2.5 (drag budget in c.scenario)
+c.ClA          = 3.0;          % [m^2] TR27 aero package as designed (Dec 2026, design estimate,
+                               % not yet measured). TR26 measured 1.301. Target in c.scenario.
+c.CdA          = c.ClA/2.5;    % [m^2] package L/D = 2.5 as designed -> 1.2
 
 % --- Chassis balance ---
 c.LLTD         = 0.60;    % lateral load transfer distribution, front fraction [-] PROVISIONAL
@@ -129,6 +130,11 @@ c.cooling.thermal_mass_J_per_K = 16000; % coolant + motor + inverter heat capaci
 
 
 % -----BRAKES-----
-c.brake_bias_f = 0.65; % (65/35 split) CHOICE
+c.brake_bias_f = 0.725; % front share of brake TORQUE (balance-bar setting) [-]. From
+                        % run_brake_bias_targets (Dec 2026): smallest bias that keeps the
+                        % front locking first in a straight line and light trail braking,
+                        % covering CG/aero/grip uncertainty. No measured setting yet.
+                        % Torque, not tire force: the rear brakes also slow the motor
+                        % rotor, so 0.725 torque puts ~0.78 of the tire force on the front.
 
 end

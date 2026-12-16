@@ -78,6 +78,7 @@ car's mass changes; `vd_selftest` refuses to run on a stale artifact.
 | script | answers | writes |
 |---|---|---|
 | `run_load_transfer_targets` | CG height ceiling, track floor, ideal brake bias | load_transfer_targets.png |
+| `run_brake_bias_targets` | balance-bar setting (front share of brake torque) that keeps the front locking first, straight and trail braking; its cost in braking and lap time | - |
 | `run_gg_targets` | point-mass skidpad, 75 m, braking; g-g-V surface | gg_envelope.png, gg_surface.png |
 | `run_lap_targets` | 75 m, skidpad, top speed, lap times, endurance energy, s/kg | lap_map_*.png |
 | `run_handling_targets` | understeer gradient, critical/characteristic speed, yaw response | handling_response.png |
@@ -95,8 +96,8 @@ car's mass changes; `vd_selftest` refuses to run on a stale artifact.
 | `tire_report` | tire-fit figures (needs TTC_Data) | tire_*.png |
 | `lap_report` | lap dashboard and energy budget | lap_dashboard_*.png, energy_budget.png |
 | `lap_replay` | animated lap | - |
-| `params_report` | every parameter with source and status | organization/vehicle_params_report_<CAR>.xlsx 
-| `run_brake_bias_targets` | fixed brake bias: braking limit, front-lock-first check, cost of extra front bias | none |
+| `params_report` | every parameter with source and status | organization/vehicle_params_report_<CAR>.xlsx |
+
 Each `run_*` script prints its results as one line per number (what it is, the
 value with units, and OK / TOO HIGH / ... where there is a requirement), then an
 **Assumes:** line stating what the numbers rest on. Read it before quoting a
