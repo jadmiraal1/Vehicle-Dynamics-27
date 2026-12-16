@@ -36,8 +36,9 @@ c.lambda_Ca    = 0.90;    % lambda_KyA, belt -> track cornering-stiffness scalin
 c.Re           = 0.20;    % loaded tire radius [m]
 
 % --- Aero ---
-c.ClA          = 4.0;          % [m^2] set to the TR27 target; TR26 measured 1.301
-c.CdA          = c.ClA/2.5;    % [m^2] assumes package L/D = 2.5 (drag budget in c.scenario)
+c.ClA          = 3.0;          % [m^2] TR27 aero package as designed (Dec 2026, design estimate,
+                               % not yet measured). TR26 measured 1.301. Target in c.scenario.
+c.CdA          = c.ClA/2.5;    % [m^2] package L/D = 2.5 as designed -> 1.2
 
 % --- Chassis balance ---
 c.LLTD         = 0.60;    % lateral load transfer distribution, front fraction [-] PROVISIONAL
