@@ -43,7 +43,7 @@ Optimization Toolbox), then `vd_selftest` again.
                  fsae_events (simulates the four dynamic events)
     competitions/  published results of real competitions (CSV), scored against
     targets/     runnable studies (run_*) that issue targets
-    tests/       vd_selftest, vd_golden, ci_checks.py, ci_staleness.py, refs/
+    tests/       vd_selftest, vd_golden, ci_checks.py, ci_staleness.py, ci_comments.py, refs/
     tracks/      digitized courses (CSV) and the digitizer
     references/  pipeline diagram (tracked); datasheets (local only)
     TTC_Data/    tire test data (local only)    plots/  generated figures (local only)
@@ -106,7 +106,8 @@ run, above the results.
 
 ## Testing
 
-Three layers, cheapest first. CI runs all of them on every push.
+CI runs these on every push, except the comment check, which runs on pull
+requests and on `main`.
 
 ```matlab
 vd_selftest      % is the physics wired up correctly?  (~70 checks)
@@ -115,6 +116,7 @@ vd_golden        % did any number this repo produces change?
 ```bash
 python3 tests/ci_checks.py      % have docs, constants and code drifted apart?
 python3 tests/ci_staleness.py   % was the tire artifact rebuilt when its sources changed?
+python3 tests/ci_comments.py    % which comments did this change add, edit or delete?
 ```
 
 - **`vd_selftest`** checks relationships: that each formula recomputed by hand
@@ -135,6 +137,10 @@ python3 tests/ci_staleness.py   % was the tire artifact rebuilt when its sources
   everything downstream of the committed tire artifact, not the fits themselves.
 - **`tests/ci_checks.py`** needs no MATLAB: every target in this README, every
   target states its assumptions, constants have one home, and similar.
+- **`tests/ci_comments.py`** lists every comment a change adds, edits or deletes,
+  and fails if there are any. `vd_golden` cannot see a comment that explains away
+  a shortcut, or a deleted `[verify]` flag. There is no override: read each line,
+  then merge with this one check still red.
 
 CI has no `TTC_Data/`, so it cannot rebuild or verify the tire fit. After
 editing anything in `tire/`, run `build_tire_coeffs` and `vd_selftest` on a
@@ -142,7 +148,8 @@ machine with the data before pushing.
 
 ## Contributing
 
-- One change per branch, through a pull request; CI must pass. Keep a physics
+- One change per branch, through a pull request; CI must pass (the separate
+  comment check may stay red once its lines have been read). Keep a physics
   change and a refactor in separate commits, and say in the pull request why any
   golden value moved.
 - Car properties live only in `cars/config_<CAR>.m`. For a what-if use `vd_set`;

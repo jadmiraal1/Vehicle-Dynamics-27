@@ -1,0 +1,26 @@
+name: Comment changes
+
+# Fails when a change adds, edits or deletes a code comment, and lists each one.
+# Separate from CI: do not make it a required check, because it has no override.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  comments:
+    name: comment changes (read, not required)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: List every changed comment
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 tests/ci_comments.py
