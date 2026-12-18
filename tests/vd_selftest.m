@@ -207,6 +207,17 @@ a_id12 = ax_limit(pBi, 12, 'brake');
 % --- scoring: a car faster than the whole field must take the maximum ------
 Fc = fsae_field(p.competition);
 
+LT12  = load_transfer(p, 1.2, -0.5);
+K05   = understeer_at(p, -0.5);
+Wf05  = p.m*p.g*p.b/p.L + p.m*0.5*p.g*p.h_cg/p.L;   Wr05 = p.m*p.g - Wf05;
+Caf05 = 2*polyval(p.Ca_coef, Wf05/2/p.N_PER_LBF)*p.lambda_Ca*p.N_PER_LBF*180/pi;
+Car05 = 2*polyval(p.Ca_coef, Wr05/2/p.N_PER_LBF)*p.lambda_Ca*p.N_PER_LBF*180/pi;
+[v_e, t_e, E_e] = lap_sim(p_sdx, s_t, k_t, 0, false);
+vm_e  = 0.5*(v_e(1:end-1) + v_e(2:end));   ds_e = diff(s_t);
+Fr_e  = 0.5*p.rho*p.CdA*vm_e.^2 + p.Crr*(p.m*p.g + 0.5*p.rho*p.ClA*vm_e.^2) ...
+        + (p.b_driveline*vm_e/p.Re + p.Tc_driveline)/p.Re;
+D_e   = lap_duty_cycle(p_sdx, v_e, s_t, k_t);
+
 C = {
   'mu_y = raw * derate',       p.mu_y,            p.mu_y_raw * p.mu_derate
   'mu_x = raw * derate',       p.mu_x,            p.mu_x_raw * p.mu_derate
@@ -254,6 +265,18 @@ C = {
   'slip drag array == points', max(abs(slip_drag(p, [10 15 20], [0.5 1.0 1.4]) - ...
                                [slip_drag(p, 10, 0.5) slip_drag(p, 15, 1.0) slip_drag(p, 20, 1.4)])), 0
   'skidpad hold = limit, drag off', corner_speed(p_sdx, k_sk, [], 'hold'), corner_speed(p_sdx, k_sk)
+  'road_loads DF',             RL20.DF,                      0.5*p.rho*p.ClA*20^2
+  'road_loads F_drag',         RL20.F_drag,                  0.5*p.rho*p.CdA*20^2
+  'road_loads F_dl',           RL20.F_dl,                    (p.b_driveline*20/p.Re + p.Tc_driveline)/p.Re
+  'mu_of_load @100 lbf',       mu_of_load(p, 100),           polyval(p.mu_coef, 100)*p.mu_derate
+  'LT lat front @1.2 g',       LT12.dW_lat_f,                p.LLTD*p.m*1.2*p.g*p.h_cg/p.t_f
+  'LT lat rear @1.2 g',        LT12.dW_lat_r,                (1-p.LLTD)*p.m*1.2*p.g*p.h_cg/p.t_r
+  'understeer_at -0.5 g',      K05,                          (Wf05/Caf05 - Wr05/Car05)*180/pi
+  'motor_eff loss 3000/100',   second_out(@() motor_eff(3000, 100)), 1585.2556
+  'lap energy balance',        (E_e.drive_wheel_Wh - E_e.brake_wheel_Wh)*3600, ...
+                               0.5*p.k_rot*p.m*(v_e(end)^2 - v_e(1)^2) + sum(Fr_e.*ds_e)
+  'duty P_wheel*dt = drive',   sum(D_e.P_wheel_W.*D_e.dt),   E_e.drive_wheel_Wh*3600
+  'duty sum(dt) = lap time',   sum(D_e.dt),                  t_e
 };
 
 fprintf('\n-- formula wiring --\n');
