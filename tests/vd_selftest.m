@@ -217,6 +217,21 @@ vm_e  = 0.5*(v_e(1:end-1) + v_e(2:end));   ds_e = diff(s_t);
 Fr_e  = 0.5*p.rho*p.CdA*vm_e.^2 + p.Crr*(p.m*p.g + 0.5*p.rho*p.ClA*vm_e.^2) ...
         + (p.b_driveline*vm_e/p.Re + p.Tc_driveline)/p.Re;
 D_e   = lap_duty_cycle(p_sdx, v_e, s_t, k_t);
+I200  = 200 + 50/0.47;
+v20   = corner_speed(p, 1/20);
+Wfs   = p.m*p.g*p.b/p.L;   Wrs = p.m*p.g*p.a/p.L;
+Cafs  = 2*polyval(p.Ca_coef, Wfs/2/p.N_PER_LBF)*p.lambda_Ca*p.N_PER_LBF*180/pi;
+Cars  = 2*polyval(p.Ca_coef, Wrs/2/p.N_PER_LBF)*p.lambda_Ca*p.N_PER_LBF*180/pi;
+K_bm  = Wfs/Cafs - Wrs/Cars;
+B_bm  = bicycle_model(p, Cafs, Cars, 10);
+if K_bm < 0
+    vc_got = B_bm.v_crit;   vc_want = sqrt(p.g*p.L/(-K_bm));
+else
+    vc_got = double(isinf(B_bm.v_crit));   vc_want = 1;
+end
+Ca_has_vertex = numel(p.Ca_coef) == 3 && p.Ca_coef(1) < 0;
+Ca_vertex = -p.Ca_coef(2)/(2*p.Ca_coef(1));
+below_vertex = ~Ca_has_vertex || all([[Wf05 Wr05 Wfs Wrs]/2/p.N_PER_LBF, Fz_t] < Ca_vertex);
 
 C = {
   'mu_y = raw * derate',       p.mu_y,            p.mu_y_raw * p.mu_derate
@@ -272,20 +287,23 @@ C = {
   'LT lat front @1.2 g',       LT12.dW_lat_f,                p.LLTD*p.m*1.2*p.g*p.h_cg/p.t_f
   'LT lat rear @1.2 g',        LT12.dW_lat_r,                (1-p.LLTD)*p.m*1.2*p.g*p.h_cg/p.t_r
   'understeer_at -0.5 g',      K05,                          (Wf05/Caf05 - Wr05/Car05)*180/pi
-  'motor_eff loss 3000/100',   second_out(@() motor_eff(3000, 100)), 1585.2556
+  'motor_eff loss lock 3000/100', second_out(@() motor_eff(3000, 100)), 1585.2556
+  'motor_eff loss lock 3000/200', second_out(@() motor_eff(3000, 200)), ...
+                               1.011e-4*3000^2 + 0.0164*I200^2 + 1.680e-9*(3000*I200)^2 + 115
+  'bicycle_model v_crit',      vc_got,                       vc_want
   'lap energy balance',        (E_e.drive_wheel_Wh - E_e.brake_wheel_Wh)*3600, ...
                                0.5*p.k_rot*p.m*(v_e(end)^2 - v_e(1)^2) + sum(Fr_e.*ds_e)
-  'duty P_wheel*dt = drive',   sum(D_e.P_wheel_W.*D_e.dt),   E_e.drive_wheel_Wh*3600
-  'duty sum(dt) = lap time',   sum(D_e.dt),                  t_e
+  'consistency: duty P_wheel*dt = drive', sum(D_e.P_wheel_W.*D_e.dt), E_e.drive_wheel_Wh*3600
+  'consistency: duty sum(dt) = lap time', sum(D_e.dt),       t_e
 };
 
 fprintf('\n-- formula wiring --\n');
-fprintf('%-28s %12s %12s   %s\n','check','script','recompute','result');
+fprintf('%-37s %12s %12s   %s\n','check','script','recompute','result');
 for i = 1:size(C,1)
     got = C{i,2};  wantv = C{i,3};
     ok  = abs(got-wantv) <= 1e-6*max(1,abs(wantv));
     nfail = nfail + ~ok;
-    fprintf('%-28s %12.5f %12.5f   %s\n', C{i,1}, got, wantv, tern(ok,'PASS','FAIL'));
+    fprintf('%-37s %12.5f %12.5f   %s\n', C{i,1}, got, wantv, tern(ok,'PASS','FAIL'));
 end
 
 % ---------------------------------------------------------------- layer 2
@@ -322,6 +340,8 @@ A = [A; {
   'motor map 96% island',      inr(motor_eff(2500,110), 0.945, 0.965), 1, 0.5
   'motor map high-torque band',inr(motor_eff(2500,220), 0.925, 0.945), 1, 0.5
   'accel_time ~ lap_sim 75 m', t75_acc,                  t75_lap, 0.01
+  'hand-Ca test loads < Ca vertex', double(below_vertex), 1, 0.5
+  'corner_speed R20: v^2k=ay*g', v20^2*(1/20) / (ay_limit(p, v20)*p.g), 1, 1e-6
   % wiring / regression locks (tautological against the artifact, tight)
   'mu_of_load @edge cont.',    mu_of_load(p, p.Fz_fit_max), polyval(p.mu_coef, p.Fz_fit_max)*p.mu_derate, 1e-9
   'mu_of_load outer=artifact', mu_of_load(p, T.Fz_outer_limit_lbf), T.mu_outer_central, 1e-6
@@ -353,7 +373,7 @@ for i = 1:size(A,1)
     got = A{i,2}; wantv = A{i,3}; tol = A{i,4};
     ok = abs(got-wantv) <= tol;
     nfail = nfail + ~ok;
-    fprintf('%-28s %12.5f %12s   %s\n', A{i,1}, got, ...
+    fprintf('%-37s %12.5f %12s   %s\n', A{i,1}, got, ...
             sprintf('%.3f+/-%.3f', wantv, tol), tern(ok,'PASS','FAIL'));
 end
 
