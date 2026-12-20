@@ -60,6 +60,13 @@ jobs:
         with:
           command: vd_setup; vd_golden;
 
+      # Compares every point of the model and lap traces with the committed
+      # baseline; on failure the log lists which channels moved and by how much.
+      - name: Traces (regression)
+        uses: matlab-actions/run-command@v3
+        with:
+          command: vd_setup; vd_traces;
+
       # Keep any figures the run produced.
       - name: Upload plots
         if: always()
