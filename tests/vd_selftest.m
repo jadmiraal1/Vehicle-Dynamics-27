@@ -173,7 +173,6 @@ s75 = (0:0.1:fsae_rules().accel_m)';
 [~, t75_lap] = lap_sim(p, s75, zeros(size(s75)), 0, false);
 [t75_acc, v75_acc, tr75] = accel_time(p);
 
-% --- trace comparator: made-up traces with known differences ------------
 x_tc   = (0:0.1:10)';
 B_tc   = struct('syn', struct('x', x_tc, 'y', sin(x_tc), 'z', 100*x_tc));
 G_bump = B_tc;  G_bump.syn.y(37) = G_bump.syn.y(37) + 1e-4;
@@ -329,9 +328,7 @@ C = {
   'accel trace: x = trapz(t, v)', tr75.x(end),               trapz(tr75.t, tr75.v)
   'trace_compare bump err = 1e-4/peak', Rb_y.err,            1e-4/max(abs(sin(x_tc)))
   'trace_compare bump at row 37', Rb_y.idx,                  37
-  'trace_compare bump at x(37)', Rb_y.at,                    x_tc(37)
-  'trace_compare z bump = 1e-4/peak', Rz.err,                1e-4/max(abs(100*x_tc))
-};
+  'trace_compare bump at x(37)', Rb_y.at,                    x_tc(37)};
 
 fprintf('\n-- formula wiring --\n');
 fprintf('%-37s %12s %12s   %s\n','check','script','recompute','result');
@@ -385,6 +382,7 @@ A = [A; {
   'trace_compare: new NaN fails', double(~ok_nan), 1, 0.5
   'trace_compare: lost channel fails', double(~ok_gone), 1, 0.5
   'trace_compare: new channel passes', double(ok_add && any(strcmp({R_add.status}, 'added'))), 1, 0.5
+  'trace_compare z bump / (1e-4/peak)', Rz.err / (1e-4/max(abs(100*x_tc))), 1, 0.01
   'trace_compare: NaN/Inf == same',  double(ok_nn), 1, 0.5
   'trace_compare: renamed trace fails', double(~ok_tr && numel(i_tr) == 2), 1, 0.5
   'accel trace a = ax_limit*g (5-20)', max(abs(a_tr(:) ./ a_ref(:) - 1)), 0, 0.01

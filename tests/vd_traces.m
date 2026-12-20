@@ -1,42 +1,4 @@
 function varargout = vd_traces(mode, tol, refdir)
-% VD_TRACES  Full model and lap traces, compared point by point with a baseline.
-%
-%   vd_traces()                   compare with the baseline; error if a trace moved
-%   vd_traces('bless')            rewrite the baseline (a deliberate act, as vd_golden)
-%   vd_traces('show')             list every trace and channel, compare nothing
-%   vd_traces(mode, tol)          tolerance as a fraction of each channel's peak
-%                                 (default 1e-6)
-%   vd_traces(mode, tol, refdir)  baseline folder (default tests/refs/traces_<CAR>)
-%   [pass, R] = vd_traces(...)    check mode returns instead of erroring: pass,
-%                                 and one row per channel (see trace_compare)
-%   S = vd_traces('show')         the traces themselves
-%
-% vd_golden keeps a vector longer than 12 values only as n/min/max/mean, so a
-% lap whose speed trace changes shape but keeps its peak and mean passes it.
-% This keeps every point of:
-%   <track>_nodes      lap_sim speed at every node (autocross from rest;
-%                      representative and endurance flying laps)
-%   <track>_segments   every lap_duty_cycle channel per segment
-%   endurance_cap_*    the endurance lap at the power cap fsae_events finds
-%   accel_75m          the 75 m run (accel_time)
-%   limits_vs_speed    ay_limit, ax_limit and the point-mass edges
-%   gg_at_speed        ax_combined against lateral usage at three speeds
-%   corner_vs_radius   corner_speed, grip limit and 'hold'
-%   tire_vs_load       tire_forces, mu_of_load (both high-load modes), camber
-%   tire_curves        Fy against slip angle at five loads
-%   understeer_vs_ax   understeer_at
-%   yaw_vs_speed       bicycle_model at the static-load stiffnesses
-% Each trace is one CSV, one column per channel, the first column its axis,
-% so a pull-request diff shows which rows moved.
-%
-% Workflow, as vd_golden: vd_traces, read every moved channel, then
-% vd_traces('bless') and commit tests/refs/traces_<CAR>/ with the code.
-% To compare with another commit without a committed baseline, bless that
-% commit into a scratch folder d with vd_traces('bless', [], d), then run
-% vd_traces('check', [], d) on the branch.
-%
-% Not covered: anything that needs TTC_Data (the tire fits).
-
 if nargin < 1 || isempty(mode), mode = 'check'; end
 if nargin < 2 || isempty(tol),  tol  = 1e-6;    end
 mode = lower(mode);
@@ -84,7 +46,6 @@ switch mode
         return
 end
 
-% ---- check ---------------------------------------------------------------
 if ~exist(refdir, 'dir') || isempty(dir(fullfile(refdir, '*.csv')))
     error('vd_traces:noBaseline', ...
         ['No trace baseline in %s.\nGenerate it on a machine with the ' ...
@@ -107,13 +68,11 @@ end
 if pass, fprintf('ALL TRACES MATCH\n'); end
 end
 
-% =========================================================================
 function S = collect(p)
 here = vd_root();
 R = fsae_rules();
 S = struct();
 
-% --- laps -----------------------------------------------------------------
 for tk = {'autocross', 'representative', 'endurance'}
     [s, k, ~, ~, prov] = load_track(fullfile(here, 'tracks', ['track_' tk{1} '.csv']));
     S = add_lap(S, tk{1}, p, s, k, prov.closed);
@@ -127,7 +86,6 @@ end
 [~, ~, tr] = accel_time(p, R.accel_m);
 S.accel_75m = struct('t_s', tr.t, 'x_m', tr.x, 'v_mps', tr.v);
 
-% --- limits the lap sim is built from ------------------------------------
 v  = linspace(1, p.v_max, 60)';
 gg = gg_envelope(p, v);
 S.limits_vs_speed = struct( ...
@@ -154,7 +112,6 @@ S.corner_vs_radius = struct( ...
     'v_limit_mps', arrayfun(@(x) corner_speed(p, 1/x), Rr), ...
     'v_hold_mps',  arrayfun(@(x) corner_speed(p, 1/x, [], 'hold'), Rr));
 
-% --- tire -----------------------------------------------------------------
 Fz = (20:10:400)';
 F  = tire_forces(p, Fz, [], zeros(size(Fz)));
 [fD, fC, dSH] = arrayfun(@(x) tire_camber(p, x, 2), Fz);
@@ -178,7 +135,6 @@ Fi = tire_forces(p, 176, a, 2);
 TC.Fy_Fz176_g2_lbf = col(Fi.Fy_lbf, a);
 S.tire_curves = TC;
 
-% --- handling -------------------------------------------------------------
 axg = (-1.0:0.1:0.5)';
 K = zeros(size(axg));  Caf = K;  Car = K;
 for i = 1:numel(axg)
@@ -223,7 +179,6 @@ f = fieldnames(T);
 x = T.(f{1});
 end
 
-% =========================================================================
 function report(R, B, S)
 names = unique([fieldnames(B); fieldnames(S)], 'stable');
 fprintf('\n%-28s %7s %4s %11s   %s\n', 'trace', 'points', 'ch', 'worst err', 'status');
@@ -266,7 +221,6 @@ fprintf('%d channels: %d moved, %d resized, %d gone, %d added\n', ...
     numel(R), cnt('moved'), cnt('resized'), cnt('gone'), cnt('added'));
 end
 
-% =========================================================================
 function write_set(refdir, S, car)
 if ~exist(refdir, 'dir'), mkdir(refdir); end
 old = dir(fullfile(refdir, '*.csv'));

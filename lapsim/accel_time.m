@@ -2,9 +2,6 @@ function [t, v_end, tr] = accel_time(p, dist_m)
 % ACCEL_TIME  Standing-start time over a straight [s]. The one 75 m integrator.
 %   [t, v_end] = accel_time(p)            75 m (fsae_rules().accel_m)
 %   [t, v_end] = accel_time(p, dist_m)
-%   [t, v_end, tr] = accel_time(...)      also the run itself: tr.t [s],
-%                                         tr.x [m], tr.v [m/s], one row per
-%                                         step from rest to the last point
 %
 % Integrates in fixed VELOCITY steps: within one dv step the acceleration
 % (looked up from v) is nearly constant, so x = v*dt + a*dt^2/2 is close to
@@ -33,7 +30,7 @@ axf = arrayfun(@(vv) ax_limit(p, vv, 'accel'), vg);   % [g]
 
 want_tr = nargout > 2;
 if want_tr
-    T = zeros(ceil(p.v_max/DV_MPS) + 4, 3);   % rows [t x v]; row 1 is rest
+    T = zeros(ceil(p.v_max/DV_MPS) + 4, 3);
     k = 1;
 end
 

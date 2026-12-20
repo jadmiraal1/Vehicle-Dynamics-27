@@ -113,6 +113,7 @@ requests and on `main`.
 ```matlab
 vd_selftest      % is the physics wired up correctly?  (~70 checks)
 vd_golden        % did any number this repo produces change?
+vd_traces        % did any lap or model trace change shape?
 ```
 ```bash
 python3 tests/ci_checks.py      % have docs, constants and code drifted apart?
@@ -136,7 +137,7 @@ python3 tests/ci_comments.py    % which comments did this change add, edit or de
   Bless on a machine with the Optimization Toolbox (without it the tire fit takes
   a different code path, so the baseline would not match CI). `vd_golden` covers
   everything downstream of the committed tire artifact, not the fits themselves.
-- **`vd_traces`** (about a minute; not run by CI) keeps whole traces, where `vd_golden` keeps a long vector only
+- **`vd_traces`** keeps whole traces, where `vd_golden` keeps a long vector only
   as n/min/max/mean: lap speed at every node and every `lap_duty_cycle` channel
   (autocross, representative, endurance at full power and at the endurance power
   cap), the 75 m run, and the model curves the lap sim is built from (limits vs

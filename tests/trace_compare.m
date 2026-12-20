@@ -1,30 +1,4 @@
 function [pass, R] = trace_compare(B, G, tol)
-% TRACE_COMPARE  Compare two sets of traces channel by channel, point by point.
-%   [pass, R] = trace_compare(B, G)        tolerance 1e-6
-%   [pass, R] = trace_compare(B, G, tol)
-%
-% B (baseline) and G (now) hold one field per trace. Each trace is a struct
-% of equal-length column vectors; its first field is the axis (s, t, v, ...)
-% used to say where a difference is.
-%
-% A channel's error at each point is |g - b| divided by the channel's scale,
-% max|b| over the finite baseline values (1 if they are all zero). Dividing
-% by the peak rather than by each b keeps a zero crossing (thrust, ax) from
-% reading as an infinite change. A channel has moved when its largest error
-% exceeds tol. NaN and Inf count as equal only where the baseline holds the
-% same value; anywhere else they give an infinite error.
-%
-% R has one element per channel:
-%   trace, channel  names
-%   status   'ok' | 'moved' | 'resized' (point count changed) | 'gone' |
-%            'added' (in G only: not a failure, the baseline lacks it)
-%   err      largest error, as a fraction of scale (NaN if not compared)
-%   rms      RMS error, same units
-%   idx      point of the largest error;  at  the baseline axis value there
-%   b, g     baseline and current value there; for 'resized', the point counts
-% A trace present on one side only gives one element with channel '*'.
-% pass is true when no element is moved, resized or gone.
-
 if nargin < 3 || isempty(tol), tol = 1e-6; end
 
 R = mk('', '', '');
@@ -34,7 +8,7 @@ tg = fieldnames(G);
 for i = 1:numel(tb)
     tn = tb{i};
     if ~isfield(G, tn)
-        R(end+1) = mk(tn, '*', 'gone'); %#ok<AGROW>
+        R(end+1) = mk(tn, '*', 'gone');
         continue
     end
     Bt = B.(tn);  Gt = G.(tn);
@@ -44,23 +18,22 @@ for i = 1:numel(tb)
     for j = 1:numel(cb)
         cn = cb{j};
         if ~isfield(Gt, cn)
-            R(end+1) = mk(tn, cn, 'gone'); %#ok<AGROW>
+            R(end+1) = mk(tn, cn, 'gone');
             continue
         end
-        R(end+1) = channel(tn, cn, Bt.(cn)(:), Gt.(cn)(:), ax, tol); %#ok<AGROW>
+        R(end+1) = channel(tn, cn, Bt.(cn)(:), Gt.(cn)(:), ax, tol);
     end
     for j = 1:numel(cg)
-        if ~isfield(Bt, cg{j}), R(end+1) = mk(tn, cg{j}, 'added'); end %#ok<AGROW>
+        if ~isfield(Bt, cg{j}), R(end+1) = mk(tn, cg{j}, 'added'); end
     end
 end
 for i = 1:numel(tg)
-    if ~isfield(B, tg{i}), R(end+1) = mk(tg{i}, '*', 'added'); end %#ok<AGROW>
+    if ~isfield(B, tg{i}), R(end+1) = mk(tg{i}, '*', 'added'); end
 end
 
 pass = ~any(ismember({R.status}, {'moved', 'resized', 'gone'}));
 end
 
-% =========================================================================
 function r = channel(tn, cn, b, g, ax, tol)
 if numel(b) ~= numel(g)
     r = mk(tn, cn, 'resized');
