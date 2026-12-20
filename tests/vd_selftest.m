@@ -171,7 +171,35 @@ s_t = (0:1:120)';  k_t = zeros(size(s_t));  k_t(40:80) = 1/15;
 [~, t_right] = lap_sim(p, s_t, -k_t, 0, false);
 s75 = (0:0.1:fsae_rules().accel_m)';
 [~, t75_lap] = lap_sim(p, s75, zeros(size(s75)), 0, false);
-t75_acc = accel_time(p);
+[t75_acc, v75_acc, tr75] = accel_time(p);
+
+x_tc   = (0:0.1:10)';
+B_tc   = struct('syn', struct('x', x_tc, 'y', sin(x_tc), 'z', 100*x_tc));
+G_bump = B_tc;  G_bump.syn.y(37) = G_bump.syn.y(37) + 1e-4;
+G_tiny = B_tc;  G_tiny.syn.y(37) = G_tiny.syn.y(37) + 1e-8;
+G_size = B_tc;  G_size.syn = structfun(@(c) c(1:end-1), B_tc.syn, 'UniformOutput', false);
+G_nan  = B_tc;  G_nan.syn.z(5) = NaN;
+G_gone = B_tc;  G_gone.syn = rmfield(B_tc.syn, 'z');
+G_add  = B_tc;  G_add.syn.w = x_tc;
+G_zb   = B_tc;  G_zb.syn.z(37) = G_zb.syn.z(37) + 1e-4;
+B_nn   = B_tc;  B_nn.syn.z(5) = NaN;  B_nn.syn.y(6) = Inf;
+G_tr   = struct('other', B_tc.syn);
+[~, R_zb] = trace_compare(B_tc, G_zb, 1e-6);
+Rz = R_zb(strcmp({R_zb.channel}, 'z'));
+ok_nn  = trace_compare(B_nn, B_nn, 1e-6);
+[ok_tr, R_tr] = trace_compare(B_tc, G_tr, 1e-6);
+i_tr   = [find(strcmp({R_tr.trace}, 'syn') & strcmp({R_tr.status}, 'gone')), find(strcmp({R_tr.trace}, 'other') & strcmp({R_tr.status}, 'added'))];
+i_a5   = arrayfun(@(vv) find(tr75.v >= vv, 1), [5 10 15 20]);
+a_tr   = (tr75.v(i_a5 + 1) - tr75.v(i_a5)) ./ (tr75.t(i_a5 + 1) - tr75.t(i_a5));
+a_ref  = arrayfun(@(i) ax_limit(p, tr75.v(i), 'accel') * p.g, i_a5);
+ok_same = trace_compare(B_tc, B_tc, 1e-6);
+[ok_bump, R_bump] = trace_compare(B_tc, G_bump, 1e-6);
+ok_tiny = trace_compare(B_tc, G_tiny, 1e-6);
+[ok_size, R_size] = trace_compare(B_tc, G_size, 1e-6);
+ok_nan  = trace_compare(B_tc, G_nan, 1e-6);
+ok_gone = trace_compare(B_tc, G_gone, 1e-6);
+[ok_add, R_add] = trace_compare(B_tc, G_add, 1e-6);
+Rb_y = R_bump(strcmp({R_bump.channel}, 'y'));
 
 % --- tire slip drag: zero on a straight; Fy^2/C_alpha in the linear range ---
 % Hand calculation at 0.1 g, 15 m/s: each axle's slip angle is its yaw-balance
@@ -295,7 +323,12 @@ C = {
                                0.5*p.k_rot*p.m*(v_e(end)^2 - v_e(1)^2) + sum(Fr_e.*ds_e)
   'consistency: duty P_wheel*dt = drive', sum(D_e.P_wheel_W.*D_e.dt), E_e.drive_wheel_Wh*3600
   'consistency: duty sum(dt) = lap time', sum(D_e.dt),       t_e
-};
+  'accel trace ends at accel_time t', tr75.t(end),           t75_acc
+  'accel trace ends at v_end',  tr75.v(end),                 v75_acc
+  'accel trace: x = trapz(t, v)', tr75.x(end),               trapz(tr75.t, tr75.v)
+  'trace_compare bump err = 1e-4/peak', Rb_y.err,            1e-4/max(abs(sin(x_tc)))
+  'trace_compare bump at row 37', Rb_y.idx,                  37
+  'trace_compare bump at x(37)', Rb_y.at,                    x_tc(37)};
 
 fprintf('\n-- formula wiring --\n');
 fprintf('%-37s %12s %12s   %s\n','check','script','recompute','result');
@@ -340,6 +373,19 @@ A = [A; {
   'motor map 96% island',      inr(motor_eff(2500,110), 0.945, 0.965), 1, 0.5
   'motor map high-torque band',inr(motor_eff(2500,220), 0.925, 0.945), 1, 0.5
   'accel_time ~ lap_sim 75 m', t75_acc,                  t75_lap, 0.01
+  'accel trace starts at rest', double(tr75.t(1) == 0 && tr75.x(1) == 0 && tr75.v(1) == 0), 1, 0.5
+  'accel trace reaches 75 m at end', double(tr75.x(end) >= fsae_rules().accel_m && tr75.x(end-1) < fsae_rules().accel_m), 1, 0.5
+  'trace_compare: identical passes', double(ok_same), 1, 0.5
+  'trace_compare: 1e-4 bump moves', double(~ok_bump && strcmp(Rb_y.status, 'moved')), 1, 0.5
+  'trace_compare: 1e-8 bump passes', double(ok_tiny), 1, 0.5
+  'trace_compare: shorter -> resized', double(~ok_size && all(strcmp({R_size.status}, 'resized'))), 1, 0.5
+  'trace_compare: new NaN fails', double(~ok_nan), 1, 0.5
+  'trace_compare: lost channel fails', double(~ok_gone), 1, 0.5
+  'trace_compare: new channel passes', double(ok_add && any(strcmp({R_add.status}, 'added'))), 1, 0.5
+  'trace_compare z bump / (1e-4/peak)', Rz.err / (1e-4/max(abs(100*x_tc))), 1, 0.01
+  'trace_compare: NaN/Inf == same',  double(ok_nn), 1, 0.5
+  'trace_compare: renamed trace fails', double(~ok_tr && numel(i_tr) == 2), 1, 0.5
+  'accel trace a = ax_limit*g (5-20)', max(abs(a_tr(:) ./ a_ref(:) - 1)), 0, 0.01
   'hand-Ca test loads < Ca vertex', double(below_vertex), 1, 0.5
   'corner_speed R20: v^2k=ay*g', v20^2*(1/20) / (ay_limit(p, v20)*p.g), 1, 1e-6
   % wiring / regression locks (tautological against the artifact, tight)
