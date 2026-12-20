@@ -43,7 +43,8 @@ Optimization Toolbox), then `vd_selftest` again.
                  fsae_events (simulates the four dynamic events)
     competitions/  published results of real competitions (CSV), scored against
     targets/     runnable studies (run_*) that issue targets
-    tests/       vd_selftest, vd_golden, ci_checks.py, ci_staleness.py, ci_comments.py, refs/
+    tests/       vd_selftest, vd_golden, vd_traces, trace_compare, ci_checks.py,
+                 ci_staleness.py, ci_comments.py, refs/
     tracks/      digitized courses (CSV) and the digitizer
     references/  pipeline diagram (tracked); datasheets (local only)
     TTC_Data/    tire test data (local only)    plots/  generated figures (local only)
@@ -67,7 +68,7 @@ Optimization Toolbox), then `vd_selftest` again.
    "what if?", edit nothing and use `vd_set`:
    `out = run_lap_targets(vd_set(vehicle_params(), 'm_car', 240))`.
 2. Run the script that answers your question (table below).
-3. After any code change run `vd_selftest`, `vd_golden` and
+3. After any code change run `vd_selftest`, `vd_traces`, `vd_golden` and
    `python3 tests/ci_checks.py`.
 
 Rebuild `tire_coeffs_<CAR>.mat` when the tire-fit code, the TTC data or the
@@ -135,6 +136,21 @@ python3 tests/ci_comments.py    % which comments did this change add, edit or de
   Bless on a machine with the Optimization Toolbox (without it the tire fit takes
   a different code path, so the baseline would not match CI). `vd_golden` covers
   everything downstream of the committed tire artifact, not the fits themselves.
+- **`vd_traces`** (about a minute; not run by CI) keeps whole traces, where `vd_golden` keeps a long vector only
+  as n/min/max/mean: lap speed at every node and every `lap_duty_cycle` channel
+  (autocross, representative, endurance at full power and at the endurance power
+  cap), the 75 m run, and the model curves the lap sim is built from (limits vs
+  speed, g-g at speed, corner speed vs radius, tire vs load and slip angle,
+  understeer vs ax, yaw gain vs speed). Each trace is one CSV in
+  `tests/refs/traces_<CAR>/`, one column per channel. A channel moves when any
+  point differs from the baseline by more than 1e-6 of the channel's peak; the
+  report lists moved channels largest first, with the axis value (s, t, v, ...)
+  and row of the largest change. A changed point count, or a missing trace or
+  channel, also fails. Same workflow as `vd_golden`: read every moved channel,
+  `vd_traces('bless')`, commit the CSVs with the code. `[pass, R] = vd_traces`
+  returns instead of erroring, for scripts. To compare two commits without a
+  committed baseline, run `vd_traces('bless', [], d)` on one and
+  `vd_traces('check', [], d)` on the other, with `d` a scratch folder.
 - **`tests/ci_checks.py`** needs no MATLAB: every target in this README, every
   target states its assumptions, constants have one home, and similar.
 - **`tests/ci_comments.py`** lists every comment a change adds, edits or deletes,
