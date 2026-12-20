@@ -84,6 +84,17 @@ c.I_wheel  = 0.217;       % [verify] TR26 per-corner wheel+tire inertia [kg*m^2]
 % --- Brakes ---
 c.brake_bias_f = NaN;     % front share of brake TORQUE [-]. UNKNOWN: read TR26's
                           % balance-bar setting. NaN -> braking runs ideal (warned).
+c.K_roll_f        = NaN;    % PROVISIONAL
+c.K_roll_r        = NaN;
+c.k_wheel_f       = NaN;
+c.k_wheel_r       = NaN;
+c.kc_f            = NaN;
+c.kc_r            = NaN;
+c.camber_static_f = NaN;
+c.camber_static_r = NaN;
+c.toe_static_f    = NaN;
+c.toe_static_r    = NaN;
+c.h_roll          = NaN;
 
 % --- Strategy assumptions ---
 % TR26 ran without regen as far as the records show.

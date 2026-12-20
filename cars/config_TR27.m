@@ -137,4 +137,18 @@ c.brake_bias_f = 0.725; % front share of brake TORQUE (balance-bar setting) [-].
                         % Torque, not tire force: the rear brakes also slow the motor
                         % rotor, so 0.725 torque puts ~0.78 of the tire force on the front.
 
+
+c.K_roll_f        = 360;    % PROVISIONAL
+c.K_roll_r        = 240;
+c.k_wheel_f       = 32000;
+c.k_wheel_r       = 32000;
+c.kc_f            = -0.020;
+c.kc_r            = -0.020;
+c.camber_static_f = -2.0; %degrees
+c.camber_static_r = -1.5; %degrees
+c.toe_static_f    = 0;
+c.toe_static_r    = 0;
+c.h_roll          = 0.20;
 end
+
+
