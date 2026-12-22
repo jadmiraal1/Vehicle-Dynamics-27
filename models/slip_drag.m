@@ -24,7 +24,8 @@ function [D, info] = slip_drag(p, v, ay_g)
 %      rear m*ay*a/L.
 %   2. Tire loads at speed v: axle loads from road_loads, lateral transfer
 %      split by LLTD (an inner wheel off the ground leaves the axle on the
-%      outer one, as in axle_grip); per-corner camber from p.camber_deg.
+%      outer one, as in axle_grip); per-corner camber from p.camber_deg or 
+%      from wheel_camber.m when suspension_model is 'computed'.
 %   3. Both tires on an axle run at the same slip angle (no toe, no Ackermann).
 %      The axle force Fy_out(alpha) + Fy_in(alpha) comes from tire_forces;
 %      alpha is the smallest slip angle that delivers the axle's share.
@@ -67,14 +68,23 @@ if on && ~isempty(act)
     lifted = Fz <= 0;
     Fz(lifted) = 1;                      % placeholder load; its force is zeroed below
 
-    g = [0 0 0 0];
-    if isfield(p, 'camber_deg') && ~isempty(p.camber_deg)
-        c = {'fo', 'fi', 'ro', 'ri'};
-        for k = 1:4
-            if isfield(p.camber_deg, c{k}), g(k) = p.camber_deg.(c{k}); end
-        end
-    end
-    G = repmat(g, m, 1);
+   if isfield(p, 'suspension_model') && strcmpi(p.suspension_model, 'computed')
+       g = wheel_camber(p, v(act), ay); % act = find(ay_g > 0):
+       G = [g.fo, g.fi, g.ro, g.ri];
+   else
+       g = [0 0 0 0]; % as before
+       if isfield(p, 'camber_deg') && ~isempty(p.camber_deg)
+           c = {'fo', 'fi', 'ro', 'ri'};
+           for k = 1:4
+               if isfield(p.camber_deg, c{k})
+                   g(k) = p.camber_deg.(c{k});
+               end
+           end
+       end
+       G = repmat(g, m, 1);
+   end
+
+
 
     % Loads outside the tire data are handled (and reported) by the grip
     % solvers; do not repeat those warnings for every cornering point here.
