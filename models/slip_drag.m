@@ -26,7 +26,8 @@ function [D, info] = slip_drag(p, v, ay_g)
 %      split by LLTD (an inner wheel off the ground leaves the axle on the
 %      outer one, as in axle_grip); per-corner camber from p.camber_deg or 
 %      from wheel_camber.m when suspension_model is 'computed'.
-%   3. Both tires on an axle run at the same slip angle (no toe, no Ackermann).
+%   3. Both tires on an axle run at the same slip angle (toe only when 
+%      suspension_model is set to 'computed', no Ackermann).
 %      The axle force Fy_out(alpha) + Fy_in(alpha) comes from tire_forces;
 %      alpha is the smallest slip angle that delivers the axle's share.
 %   4. The two tires peak at different slip angles, so the pair cannot quite
@@ -42,7 +43,7 @@ function [D, info] = slip_drag(p, v, ay_g)
 %
 % Not modelled: longitudinal slip loss (drive and brake force times wheel
 % slip speed), combined slip (driving or braking in a corner needs more
-% slip), toe and Ackermann scrub, the cos(steer) factor, any change of
+% slip), Ackermann scrub and how toe changes with steering or bump, the cos(steer) factor, any change of
 % rolling resistance with slip angle.
 
 on = slip_drag_on(p);
@@ -68,9 +69,13 @@ if on && ~isempty(act)
     lifted = Fz <= 0;
     Fz(lifted) = 1;                      % placeholder load; its force is zeroed below
 
+   TOE = zeros(m, 4); % m = numel(act);
    if isfield(p, 'suspension_model') && strcmpi(p.suspension_model, 'computed')
        g = wheel_camber(p, v(act), ay); % act = find(ay_g > 0):
        G = [g.fo, g.fi, g.ro, g.ri];
+       TOE = repmat([p.toe_static_f, -p.toe_static_f, p.toe_static_r, -p.toe_static_r], m, 1);
+       % outside tire gets positive toe while inside tire gets negative
+       % toe
    else
        g = [0 0 0 0]; % as before
        if isfield(p, 'camber_deg') && ~isempty(p.camber_deg)
@@ -94,7 +99,7 @@ if on && ~isempty(act)
     restore2 = onCleanup(@() warning(w2.state, w2.identifier)); %#ok<NASGU>
 
     % All 4*m tires in one call: rows fo(1..m), fi, ro, ri; columns ALPHA.
-    T  = tire_forces(p, Fz(:) / p.N_PER_LBF, ALPHA, G(:));
+    T  = tire_forces(p, Fz(:) / p.N_PER_LBF, ALPHA + TOE(:), G(:));
     Fy = T.Fy_lbf * p.N_PER_LBF;         % [N]
     Fy(lifted(:), :) = 0;
     rows = @(k) (k-1)*m + (1:m);
@@ -105,6 +110,17 @@ if on && ~isempty(act)
     [a_r(act), sat_r] = slip_for(Fy(rows(3),:) + Fy(rows(4),:), Fy_r, ALPHA);
     sat(act) = sat_f | sat_r;
     D(act) = Fy_f .* sind(a_f(act)) + Fy_r .* sind(a_r(act));
+    
+    if any(TOE(:) ~= 0) % integrating toe / toe correction
+        % each tire runs at its own slip angle not the axle_angle
+        a_ax = [a_f(act) a_f(act) a_r(act) a_r(act)]; % axle slip angle, m by 4 matrix
+        a_i = a_ax + TOE; % individual tire slip angle
+
+        Ti = tire_forces(p, Fz(:) /p.N_PER_LBF, a_i(:), G(:));
+        Fyi  = reshape(Ti.Fy_lbf * p.N_PER_LBF, m, 4);
+        Fyi(lifted) = 0; 
+        D(act) = D(act) + sum(Fyi.* (sind(a_i) - sind(a_ax)), 2);
+    end
 end
 
 D = reshape(D, sz);
