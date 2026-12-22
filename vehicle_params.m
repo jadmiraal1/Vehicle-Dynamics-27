@@ -68,6 +68,7 @@ if strcmp(p.brake_model, 'fixed') && ~isfinite(p.brake_bias_f)
     p.brake_model = 'ideal';
 end
 p.suspension_model = 'typed';   % 'typed' = camber as typed in p.camber_deg; 'computed' = models/wheel_camber.m
+% vd_set(p, 'suspension_model', 'computed');
 
 % --- Per-corner camber (degrees, positive = the helpful lean) -------------
 % Zero by default. An input, not a suspension model: nothing computes camber

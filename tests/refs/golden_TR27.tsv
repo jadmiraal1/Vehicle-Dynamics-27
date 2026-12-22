@@ -142,6 +142,10 @@ target.run_balance_targets.G_skid.Fz.ro	1386.183221
 target.run_balance_targets.G_skid.W_f	1489.418275
 target.run_balance_targets.G_skid.W_r	1849.330162
 target.run_balance_targets.G_skid.ay_lim_g	1.582932674
+target.run_balance_targets.G_skid.camber.fi	0
+target.run_balance_targets.G_skid.camber.fo	0
+target.run_balance_targets.G_skid.camber.ri	0
+target.run_balance_targets.G_skid.camber.ro	0
 target.run_balance_targets.G_skid.cap_f	2192.789306
 target.run_balance_targets.G_skid.cap_r	2847.825084
 target.run_balance_targets.G_skid.dem_f	2192.789303

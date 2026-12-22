@@ -18,7 +18,11 @@ function out = axle_grip(p, v)
 % Camber enters through p.camber_deg.{fo,fi,ro,ri} (degrees, positive = the
 % helpful lean, see tire_camber). All four default to zero, which reproduces
 % the zero-camber model exactly. Nothing computes camber from suspension
-% geometry yet, so it is an input.
+% geometry yet, so it is an input. (Only in when suspension_model is set to
+% 'typed'.)
+% Camber is computed in models\wheel_camber.m when suspension_model is set
+% to 'computed'.
+
 %
 % LLTD here splits the roll MOMENT m*ay*h_cg between axles; with unequal
 % tracks the force fractions differ slightly from LLTD.
@@ -37,7 +41,7 @@ w2 = warning('off', 'mu_of_load:belowFloor');
 restore1 = onCleanup(@() warning(w1.state, w1.identifier));
 restore2 = onCleanup(@() warning(w2.state, w2.identifier));
 
-feasible = @(ay) feasible_at(p, W_f, W_r, ay, dem_frac_f, dem_frac_r);
+feasible = @(ay) feasible_at(p, v, W_f, W_r, ay, dem_frac_f, dem_frac_r);
 NITER = 30;
 lo = 0;  hi = min(45, 1.5 * p.mu_y * p.g);       % [m/s^2]
 while feasible(hi) && hi < 400                   % widen if the car can beat the bracket
@@ -51,7 +55,7 @@ ay = lo;
 
 clear restore1 restore2
 
-[cap_f, cap_r, Fz, lift] = capacities(p, W_f, W_r, ay);
+[cap_f, cap_r, Fz, lift, gam] = capacities(p, v, W_f, W_r, ay);
 dem_f = p.m * ay * dem_frac_f;
 dem_r = p.m * ay * dem_frac_r;
 
@@ -61,22 +65,29 @@ if (cap_f - dem_f) < (cap_r - dem_r), out.limiting = 'front';
 else,                                 out.limiting = 'rear';
 end
 out.wheel_lift = lift;
-out.Fz         = Fz;          % [N] per tire: fo fi ro ri (outer/inner)
+out.Fz         = Fz;    % [N] per tire: fo fi ro ri (outer/inner)
+out.camber = gam;
 out.cap_f = cap_f;  out.cap_r = cap_r;
 out.dem_f = dem_f;  out.dem_r = dem_r;
 out.W_f   = W_f;    out.W_r   = W_r;
 end
 
-function ok = feasible_at(p, W_f, W_r, ay, dem_frac_f, dem_frac_r)
-[cap_f, cap_r] = capacities(p, W_f, W_r, ay);
+function ok = feasible_at(p, v, W_f, W_r, ay, dem_frac_f, dem_frac_r)
+[cap_f, cap_r] = capacities(p, v, W_f, W_r, ay);
 ok = min(cap_f - p.m*ay*dem_frac_f, cap_r - p.m*ay*dem_frac_r) > 0;
 end
 
-function [cap_f, cap_r, Fz, lift] = capacities(p, W_f, W_r, ay)
+function [cap_f, cap_r, Fz, lift, g] = capacities(p, v, W_f, W_r, ay)
 dF_f = p.LLTD       * p.m * ay * p.h_cg / p.t_f;
 dF_r = (1 - p.LLTD) * p.m * ay * p.h_cg / p.t_r;
 
-g = corner_camber(p);
+
+if isfield(p, 'suspension_model') && strcmpi(p.suspension_model, 'computed')
+    g = wheel_camber(p, v, ay);  % wheel camber due to roll and heave
+else
+    g = corner_camber(p); % reading the typed values as before
+end
+
 [cap_f, Fz.fo, Fz.fi, lf] = axle_cap(p, W_f, dF_f, g.fo, g.fi);
 [cap_r, Fz.ro, Fz.ri, lr] = axle_cap(p, W_r, dF_r, g.ro, g.ri);
 lift = lf || lr;
