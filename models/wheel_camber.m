@@ -7,6 +7,19 @@ function [g] = wheel_camber(p, v, ay)
 % Helpful lean is positive, towards the center of the corner while 
 % the SAE convention is negative when the tire leans towards the car
 
+% Roll is the side to side leaning of the car along its front to back
+% longitudinal axis. It happens when there is lateral acceleration (ie
+% during cornering) and when there is a roll arm lever - distance between
+% the CG and the longitudinal roll axis
+% Heave is the vertical up and down movement of the car, without any roll
+% or rottation due to downforce.
+
+% This function computes the roll angle according to ay and the heave at
+% the given speed given by downforce from road_loads. The heave is
+% different for each axle.
+% It then computes the wheel travel for each wheel during cornering and
+% then the camber change from each wheel travel.
+
 R = road_loads(p, v); % downforce at this speed
 
 % roll
@@ -19,6 +32,8 @@ c_r = (1 - p.aero_df_front) * R.DF / (2 * p.k_wheel_r) * 1000;
 
 
 % wheel travel
+
+% wheel travel from roll
 roll_f = p.t_f/2 * tan(phi_rad) * 1000; % to get [mm]
 roll_r = p.t_r/2 * tan(phi_rad) * 1000;
 
