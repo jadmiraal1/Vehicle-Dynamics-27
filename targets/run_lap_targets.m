@@ -33,7 +33,7 @@ if ~any(have), tracks = {'representative'}; end   % synthetic fallback loop
 for i = 1:numel(tracks)
     f = fullfile(here, 'tracks', ['track_' tracks{i} '.csv']);
     if ~isfile(f), continue; end
-    [s, kap, xt, yt, prov] = load_track(f);
+    [s, kap, xt, yt, prov] = generate_racing_line2(f,2);
     [vl, tl] = run_track(p, s, kap, prov);
     p2 = vd_set(p, 'm_car', p.m_car + 10);          % +10 kg; derived values follow
     [~, tl2] = run_track(p2, s, kap, prov);
@@ -52,7 +52,7 @@ end
 % Endurance energy drawn from the pack (braking energy = regen upper bound)
 f = fullfile(here, 'tracks', 'track_endurance.csv');
 if isfile(f)
-    [s, kap] = load_track(f);
+    [s, kap] = generate_racing_line2(f, 2);
     [~, ~, E] = lap_sim(p, s, kap, [], true);
     laps = p.scenario.endurance_m / s(end);
     out.E_lap = E;
