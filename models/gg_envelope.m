@@ -16,17 +16,18 @@ function GG = gg_envelope(p, v)
 
 R = road_loads(p, v);
 N = R.N;  m_eff = R.m_eff;  F_loss = R.F_loss;
+F_ext = R.F_ext;  m_trac = R.m_trac;           % tire demand (see road_loads)
 mu_x_usable = p.k_trac .* p.mu_x;              % launch traction utilisation
 
 % Traction limit. Drive-axle load = static share + m*a*h/L transfer, so a
 % appears on both sides; solving for it gives the denominators below.
 switch upper(p.drive)
   case 'AWD'
-    a_traction = (mu_x_usable.*N - F_loss) ./ m_eff;
+    a_traction = (mu_x_usable.*N - F_ext) ./ m_trac;
   case 'RWD'
-    a_traction = (mu_x_usable.*R.Nr - F_loss) ./ (m_eff - mu_x_usable.*p.m.*p.h_cg./p.L);
+    a_traction = (mu_x_usable.*R.Nr - F_ext) ./ (m_trac - mu_x_usable.*p.m.*p.h_cg./p.L);
   case 'FWD'
-    a_traction = (mu_x_usable.*R.Nf - F_loss) ./ (m_eff + mu_x_usable.*p.m.*p.h_cg./p.L);
+    a_traction = (mu_x_usable.*R.Nf - F_ext) ./ (m_trac + mu_x_usable.*p.m.*p.h_cg./p.L);
   otherwise
     error('gg_envelope:drive', 'p.drive must be AWD, RWD or FWD');
 end
@@ -40,7 +41,7 @@ a_motor  = (F_motor - F_loss) ./ m_eff;
 
 a_lat   = p.mu_y .* N ./ p.m;                  % no rotating inertia: constant speed
 a_accel = min(a_traction, a_motor);
-a_brake = (p.mu_x .* N + F_loss) ./ m_eff;     % drag and losses help braking
+a_brake = (p.mu_x .* N + F_ext) ./ p.m;       % tires + drag + rolling resistance stop the car
 
 GG.v             = max(v, 0);
 GG.N             = N;

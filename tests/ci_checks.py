@@ -46,7 +46,7 @@ def all_m_files():
                        if d not in (".git", "_to_delete", "plots", "TTC_Data")]
         for n in filenames:
             if n.endswith(".m"):
-                out.append(os.path.relpath(os.path.join(dirpath, n), ROOT))
+                out.append(os.path.relpath(os.path.join(dirpath, n), ROOT).replace(os.sep, "/"))
     return sorted(out)
 
 

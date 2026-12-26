@@ -171,7 +171,35 @@ s_t = (0:1:120)';  k_t = zeros(size(s_t));  k_t(40:80) = 1/15;
 [~, t_right] = lap_sim(p, s_t, -k_t, 0, false);
 s75 = (0:0.1:fsae_rules().accel_m)';
 [~, t75_lap] = lap_sim(p, s75, zeros(size(s75)), 0, false);
-t75_acc = accel_time(p);
+[t75_acc, v75_acc, tr75] = accel_time(p);
+
+x_tc   = (0:0.1:10)';
+B_tc   = struct('syn', struct('x', x_tc, 'y', sin(x_tc), 'z', 100*x_tc));
+G_bump = B_tc;  G_bump.syn.y(37) = G_bump.syn.y(37) + 1e-4;
+G_tiny = B_tc;  G_tiny.syn.y(37) = G_tiny.syn.y(37) + 1e-8;
+G_size = B_tc;  G_size.syn = structfun(@(c) c(1:end-1), B_tc.syn, 'UniformOutput', false);
+G_nan  = B_tc;  G_nan.syn.z(5) = NaN;
+G_gone = B_tc;  G_gone.syn = rmfield(B_tc.syn, 'z');
+G_add  = B_tc;  G_add.syn.w = x_tc;
+G_zb   = B_tc;  G_zb.syn.z(37) = G_zb.syn.z(37) + 1e-4;
+B_nn   = B_tc;  B_nn.syn.z(5) = NaN;  B_nn.syn.y(6) = Inf;
+G_tr   = struct('other', B_tc.syn);
+[~, R_zb] = trace_compare(B_tc, G_zb, 1e-6);
+Rz = R_zb(strcmp({R_zb.channel}, 'z'));
+ok_nn  = trace_compare(B_nn, B_nn, 1e-6);
+[ok_tr, R_tr] = trace_compare(B_tc, G_tr, 1e-6);
+i_tr   = [find(strcmp({R_tr.trace}, 'syn') & strcmp({R_tr.status}, 'gone')), find(strcmp({R_tr.trace}, 'other') & strcmp({R_tr.status}, 'added'))];
+i_a5   = arrayfun(@(vv) find(tr75.v >= vv, 1), [5 10 15 20]);
+a_tr   = (tr75.v(i_a5 + 1) - tr75.v(i_a5)) ./ (tr75.t(i_a5 + 1) - tr75.t(i_a5));
+a_ref  = arrayfun(@(i) ax_limit(p, tr75.v(i), 'accel') * p.g, i_a5);
+ok_same = trace_compare(B_tc, B_tc, 1e-6);
+[ok_bump, R_bump] = trace_compare(B_tc, G_bump, 1e-6);
+ok_tiny = trace_compare(B_tc, G_tiny, 1e-6);
+[ok_size, R_size] = trace_compare(B_tc, G_size, 1e-6);
+ok_nan  = trace_compare(B_tc, G_nan, 1e-6);
+ok_gone = trace_compare(B_tc, G_gone, 1e-6);
+[ok_add, R_add] = trace_compare(B_tc, G_add, 1e-6);
+Rb_y = R_bump(strcmp({R_bump.channel}, 'y'));
 
 % --- tire slip drag: zero on a straight; Fy^2/C_alpha in the linear range ---
 % Hand calculation at 0.1 g, 15 m/s: each axle's slip angle is its yaw-balance
@@ -190,8 +218,48 @@ p_sdx  = vd_set(p, 'slip_drag', 'off');
 v_sk   = corner_speed(p, k_sk);
 v_hold = corner_speed(p, k_sk, [], 'hold');
 
+% --- brakes: fixed brake-torque split (brake_split) ---------------------
+pBf = p;  pBf.brake_model = 'fixed';  pBf.brake_bias_f = 0.70;
+pBi = p;  pBi.brake_model = 'ideal';
+% With no spinning parts and no driveline drag, torque split = tire-force split.
+q0 = vd_set(pBf, 'I_wheel', 0, 'I_rotor', 0, 'b_driveline', 0, 'Tc_driveline', 0);
+R0 = road_loads(q0, 12);   [~, ~, Fx0] = brake_split(q0,  R0, 10, inf, inf, R0.F_ext);
+RB = road_loads(pBf, 12);  [~, ~, FxB] = brake_split(pBf, RB, 10, inf, inf, RB.F_ext);
+% The best fixed bias reaches the ideal limit; no bias beats it.
+b_grid = 0.55:0.005:0.85;
+a_grid = arrayfun(@(b) ax_limit(setfield(pBf, 'brake_bias_f', b), 12, 'brake'), b_grid); %#ok<SFLD>
+a_id12 = ax_limit(pBi, 12, 'brake');
+[~, lim_rear]  = ax_combined(setfield(pBf, 'brake_bias_f', 0.30), 12, 0, 'brake'); %#ok<SFLD>
+[~, lim_front] = ax_combined(setfield(pBf, 'brake_bias_f', 0.95), 12, 0, 'brake'); %#ok<SFLD>
+
 % --- scoring: a car faster than the whole field must take the maximum ------
 Fc = fsae_field(p.competition);
+
+LT12  = load_transfer(p, 1.2, -0.5);
+K05   = understeer_at(p, -0.5);
+Wf05  = p.m*p.g*p.b/p.L + p.m*0.5*p.g*p.h_cg/p.L;   Wr05 = p.m*p.g - Wf05;
+Caf05 = 2*polyval(p.Ca_coef, Wf05/2/p.N_PER_LBF)*p.lambda_Ca*p.N_PER_LBF*180/pi;
+Car05 = 2*polyval(p.Ca_coef, Wr05/2/p.N_PER_LBF)*p.lambda_Ca*p.N_PER_LBF*180/pi;
+[v_e, t_e, E_e] = lap_sim(p_sdx, s_t, k_t, 0, false);
+vm_e  = 0.5*(v_e(1:end-1) + v_e(2:end));   ds_e = diff(s_t);
+Fr_e  = 0.5*p.rho*p.CdA*vm_e.^2 + p.Crr*(p.m*p.g + 0.5*p.rho*p.ClA*vm_e.^2) ...
+        + (p.b_driveline*vm_e/p.Re + p.Tc_driveline)/p.Re;
+D_e   = lap_duty_cycle(p_sdx, v_e, s_t, k_t);
+I200  = 200 + 50/0.47;
+v20   = corner_speed(p, 1/20);
+Wfs   = p.m*p.g*p.b/p.L;   Wrs = p.m*p.g*p.a/p.L;
+Cafs  = 2*polyval(p.Ca_coef, Wfs/2/p.N_PER_LBF)*p.lambda_Ca*p.N_PER_LBF*180/pi;
+Cars  = 2*polyval(p.Ca_coef, Wrs/2/p.N_PER_LBF)*p.lambda_Ca*p.N_PER_LBF*180/pi;
+K_bm  = Wfs/Cafs - Wrs/Cars;
+B_bm  = bicycle_model(p, Cafs, Cars, 10);
+if K_bm < 0
+    vc_got = B_bm.v_crit;   vc_want = sqrt(p.g*p.L/(-K_bm));
+else
+    vc_got = double(isinf(B_bm.v_crit));   vc_want = 1;
+end
+Ca_has_vertex = numel(p.Ca_coef) == 3 && p.Ca_coef(1) < 0;
+Ca_vertex = -p.Ca_coef(2)/(2*p.Ca_coef(1));
+below_vertex = ~Ca_has_vertex || all([[Wf05 Wr05 Wfs Wrs]/2/p.N_PER_LBF, Fz_t] < Ca_vertex);
 
 C = {
   'mu_y = raw * derate',       p.mu_y,            p.mu_y_raw * p.mu_derate
@@ -203,7 +271,7 @@ C = {
   'Brake bias = Xf + mu h/L',  out.bias_f,        p.mass_dist_f + out.cfg.D_design*p.h_cg/p.L
   'Mass sens = mu g h / t',    out.dWlat_per_kg,  out.cfg.mu*p.g*p.h_cg/out.cfg.t_mean
   'gg ay(v=0) = mu_y',         gg0.ay,            p.mu_y
-  'gg brake(0) w/ driveline',  gg0.ax_brake,      (p.mu_x + p.Crr + p.Tc_driveline/(p.Re*p.m*p.g))/p.k_rot
+  'gg brake(0) = mu_x + Crr',  gg0.ax_brake,      p.mu_x + p.Crr     % tires + rolling resistance stop m
   'skidpad ay = v^2/(R g)',    out2.ay_skid,      out2.v_skid^2/(out2.cfg.R_skid*p.g)
   'v_max = rev-limit formula', p.v_max,           (p.rpm_motor_max/p.gear_ratio)*(2*pi/60)*p.Re
   'corner_speed(0) = v_max',   corner_speed(p,0), p.v_max
@@ -218,6 +286,10 @@ C = {
   'long_model default combined', double(strcmp(p.long_model,'combined')), 1
   'ax_limit pmass = gg accel', ax_limit(p_lm, 12, 'accel'), g12.ax_accel
   'ax_limit pmass = gg brake', ax_limit(p_lm, 12, 'brake'), g12.ax_brake
+  'brake_model default fixed', double(strcmp(p.brake_model,'fixed') || ~isfinite(p.brake_bias_f)), 1
+  'brake: no inertia, torque=Fx', Fx0(1)/sum(Fx0),          0.70
+  'brake: tire Fx = m*D - F_ext', sum(FxB),                 p.m*10 - RB.F_ext
+  'brake: rotor shifts Fx front', double(FxB(1)/sum(FxB) > 0.70), 1
   % --- camber reduction: gamma = 0 must reproduce the pre-camber model ---
   'mu_of_load 2arg == 3arg@0', mu_of_load(p, Fz_t),          mu_of_load(p, Fz_t, 0)
   'axle_grip camber0 == base', G12c0.ay_lim_g,               G12.ay_lim_g
@@ -236,15 +308,35 @@ C = {
   'slip drag array == points', max(abs(slip_drag(p, [10 15 20], [0.5 1.0 1.4]) - ...
                                [slip_drag(p, 10, 0.5) slip_drag(p, 15, 1.0) slip_drag(p, 20, 1.4)])), 0
   'skidpad hold = limit, drag off', corner_speed(p_sdx, k_sk, [], 'hold'), corner_speed(p_sdx, k_sk)
-};
+  'road_loads DF',             RL20.DF,                      0.5*p.rho*p.ClA*20^2
+  'road_loads F_drag',         RL20.F_drag,                  0.5*p.rho*p.CdA*20^2
+  'road_loads F_dl',           RL20.F_dl,                    (p.b_driveline*20/p.Re + p.Tc_driveline)/p.Re
+  'mu_of_load @100 lbf',       mu_of_load(p, 100),           polyval(p.mu_coef, 100)*p.mu_derate
+  'LT lat front @1.2 g',       LT12.dW_lat_f,                p.LLTD*p.m*1.2*p.g*p.h_cg/p.t_f
+  'LT lat rear @1.2 g',        LT12.dW_lat_r,                (1-p.LLTD)*p.m*1.2*p.g*p.h_cg/p.t_r
+  'understeer_at -0.5 g',      K05,                          (Wf05/Caf05 - Wr05/Car05)*180/pi
+  'motor_eff loss lock 3000/100', second_out(@() motor_eff(3000, 100)), 1585.2556
+  'motor_eff loss lock 3000/200', second_out(@() motor_eff(3000, 200)), ...
+                               1.011e-4*3000^2 + 0.0164*I200^2 + 1.680e-9*(3000*I200)^2 + 115
+  'bicycle_model v_crit',      vc_got,                       vc_want
+  'lap energy balance',        (E_e.drive_wheel_Wh - E_e.brake_wheel_Wh)*3600, ...
+                               0.5*p.k_rot*p.m*(v_e(end)^2 - v_e(1)^2) + sum(Fr_e.*ds_e)
+  'consistency: duty P_wheel*dt = drive', sum(D_e.P_wheel_W.*D_e.dt), E_e.drive_wheel_Wh*3600
+  'consistency: duty sum(dt) = lap time', sum(D_e.dt),       t_e
+  'accel trace ends at accel_time t', tr75.t(end),           t75_acc
+  'accel trace ends at v_end',  tr75.v(end),                 v75_acc
+  'accel trace: x = trapz(t, v)', tr75.x(end),               trapz(tr75.t, tr75.v)
+  'trace_compare bump err = 1e-4/peak', Rb_y.err,            1e-4/max(abs(sin(x_tc)))
+  'trace_compare bump at row 37', Rb_y.idx,                  37
+  'trace_compare bump at x(37)', Rb_y.at,                    x_tc(37)};
 
 fprintf('\n-- formula wiring --\n');
-fprintf('%-28s %12s %12s   %s\n','check','script','recompute','result');
+fprintf('%-37s %12s %12s   %s\n','check','script','recompute','result');
 for i = 1:size(C,1)
     got = C{i,2};  wantv = C{i,3};
     ok  = abs(got-wantv) <= 1e-6*max(1,abs(wantv));
     nfail = nfail + ~ok;
-    fprintf('%-28s %12.5f %12.5f   %s\n', C{i,1}, got, wantv, tern(ok,'PASS','FAIL'));
+    fprintf('%-37s %12.5f %12.5f   %s\n', C{i,1}, got, wantv, tern(ok,'PASS','FAIL'));
 end
 
 % ---------------------------------------------------------------- layer 2
@@ -272,10 +364,30 @@ A = [A; {
   'ax brake axle < point mass',double(ax_limit(p,12,'brake') < ax_limit(p_lm,12,'brake')), 1, 0.5
   'combined(ay=0) = axle accel',ax_combined(p,12,0,'accel'), ax_limit(p,12,'accel'), 2e-3
   'combined(ay=0) = axle brake',ax_combined(p,12,0,'brake'), ax_limit(p,12,'brake'), 2e-3
+  'combined = axle brake, ideal',ax_combined(pBi,12,0,'brake'), ax_limit(pBi,12,'brake'), 2e-3
+  'fixed bias never beats ideal',double(max(a_grid) <= a_id12*(1+1e-6)), 1, 0.5
+  'best fixed bias ~= ideal',  max(a_grid)/a_id12,      1, 0.01
+  'bias 0.30: rear goes first',double(strcmp(lim_rear, 'rear')),   1, 0.5
+  'bias 0.95: front goes first',double(strcmp(lim_front, 'front')), 1, 0.5
   'combined falls with ay',    double(ax_combined(p,12,0.8*G12.ay_lim_g,'accel') < ax_combined(p,12,0,'accel')), 1, 0.5
   'motor map 96% island',      inr(motor_eff(2500,110), 0.945, 0.965), 1, 0.5
   'motor map high-torque band',inr(motor_eff(2500,220), 0.925, 0.945), 1, 0.5
   'accel_time ~ lap_sim 75 m', t75_acc,                  t75_lap, 0.01
+  'accel trace starts at rest', double(tr75.t(1) == 0 && tr75.x(1) == 0 && tr75.v(1) == 0), 1, 0.5
+  'accel trace reaches 75 m at end', double(tr75.x(end) >= fsae_rules().accel_m && tr75.x(end-1) < fsae_rules().accel_m), 1, 0.5
+  'trace_compare: identical passes', double(ok_same), 1, 0.5
+  'trace_compare: 1e-4 bump moves', double(~ok_bump && strcmp(Rb_y.status, 'moved')), 1, 0.5
+  'trace_compare: 1e-8 bump passes', double(ok_tiny), 1, 0.5
+  'trace_compare: shorter -> resized', double(~ok_size && all(strcmp({R_size.status}, 'resized'))), 1, 0.5
+  'trace_compare: new NaN fails', double(~ok_nan), 1, 0.5
+  'trace_compare: lost channel fails', double(~ok_gone), 1, 0.5
+  'trace_compare: new channel passes', double(ok_add && any(strcmp({R_add.status}, 'added'))), 1, 0.5
+  'trace_compare z bump / (1e-4/peak)', Rz.err / (1e-4/max(abs(100*x_tc))), 1, 0.01
+  'trace_compare: NaN/Inf == same',  double(ok_nn), 1, 0.5
+  'trace_compare: renamed trace fails', double(~ok_tr && numel(i_tr) == 2), 1, 0.5
+  'accel trace a = ax_limit*g (5-20)', max(abs(a_tr(:) ./ a_ref(:) - 1)), 0, 0.01
+  'hand-Ca test loads < Ca vertex', double(below_vertex), 1, 0.5
+  'corner_speed R20: v^2k=ay*g', v20^2*(1/20) / (ay_limit(p, v20)*p.g), 1, 1e-6
   % wiring / regression locks (tautological against the artifact, tight)
   'mu_of_load @edge cont.',    mu_of_load(p, p.Fz_fit_max), polyval(p.mu_coef, p.Fz_fit_max)*p.mu_derate, 1e-9
   'mu_of_load outer=artifact', mu_of_load(p, T.Fz_outer_limit_lbf), T.mu_outer_central, 1e-6
@@ -307,7 +419,7 @@ for i = 1:size(A,1)
     got = A{i,2}; wantv = A{i,3}; tol = A{i,4};
     ok = abs(got-wantv) <= tol;
     nfail = nfail + ~ok;
-    fprintf('%-28s %12.5f %12s   %s\n', A{i,1}, got, ...
+    fprintf('%-37s %12.5f %12s   %s\n', A{i,1}, got, ...
             sprintf('%.3f+/-%.3f', wantv, tol), tern(ok,'PASS','FAIL'));
 end
 

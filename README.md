@@ -43,7 +43,8 @@ Optimization Toolbox), then `vd_selftest` again.
                  fsae_events (simulates the four dynamic events)
     competitions/  published results of real competitions (CSV), scored against
     targets/     runnable studies (run_*) that issue targets
-    tests/       vd_selftest, vd_golden, ci_checks.py, ci_staleness.py, refs/
+    tests/       vd_selftest, vd_golden, vd_traces, trace_compare, ci_checks.py,
+                 ci_staleness.py, ci_comments.py, refs/
     tracks/      digitized courses (CSV) and the digitizer
     references/  pipeline diagram (tracked); datasheets (local only)
     TTC_Data/    tire test data (local only)    plots/  generated figures (local only)
@@ -67,7 +68,7 @@ Optimization Toolbox), then `vd_selftest` again.
    "what if?", edit nothing and use `vd_set`:
    `out = run_lap_targets(vd_set(vehicle_params(), 'm_car', 240))`.
 2. Run the script that answers your question (table below).
-3. After any code change run `vd_selftest`, `vd_golden` and
+3. After any code change run `vd_selftest`, `vd_traces`, `vd_golden` and
    `python3 tests/ci_checks.py`.
 
 Rebuild `tire_coeffs_<CAR>.mat` when the tire-fit code, the TTC data or the
@@ -78,6 +79,7 @@ car's mass changes; `vd_selftest` refuses to run on a stale artifact.
 | script | answers | writes |
 |---|---|---|
 | `run_load_transfer_targets` | CG height ceiling, track floor, ideal brake bias | load_transfer_targets.png |
+| `run_brake_bias_targets` | balance-bar setting (front share of brake torque) that keeps the front locking first, straight and trail braking; its cost in braking and lap time | - |
 | `run_gg_targets` | point-mass skidpad, 75 m, braking; g-g-V surface | gg_envelope.png, gg_surface.png |
 | `run_lap_targets` | 75 m, skidpad, top speed, lap times, endurance energy, s/kg | lap_map_*.png |
 | `run_handling_targets` | understeer gradient, critical/characteristic speed, yaw response | handling_response.png |
@@ -105,15 +107,18 @@ run, above the results.
 
 ## Testing
 
-Three layers, cheapest first. CI runs all of them on every push.
+CI runs these on every push, except the comment check, which runs on pull
+requests and on `main`.
 
 ```matlab
 vd_selftest      % is the physics wired up correctly?  (~70 checks)
 vd_golden        % did any number this repo produces change?
+vd_traces        % did any lap or model trace change shape?
 ```
 ```bash
 python3 tests/ci_checks.py      % have docs, constants and code drifted apart?
 python3 tests/ci_staleness.py   % was the tire artifact rebuilt when its sources changed?
+python3 tests/ci_comments.py    % which comments did this change add, edit or delete?
 ```
 
 - **`vd_selftest`** checks relationships: that each formula recomputed by hand
@@ -132,8 +137,27 @@ python3 tests/ci_staleness.py   % was the tire artifact rebuilt when its sources
   Bless on a machine with the Optimization Toolbox (without it the tire fit takes
   a different code path, so the baseline would not match CI). `vd_golden` covers
   everything downstream of the committed tire artifact, not the fits themselves.
+- **`vd_traces`** keeps whole traces, where `vd_golden` keeps a long vector only
+  as n/min/max/mean: lap speed at every node and every `lap_duty_cycle` channel
+  (autocross, representative, endurance at full power and at the endurance power
+  cap), the 75 m run, and the model curves the lap sim is built from (limits vs
+  speed, g-g at speed, corner speed vs radius, tire vs load and slip angle,
+  understeer vs ax, yaw gain vs speed). Each trace is one CSV in
+  `tests/refs/traces_<CAR>/`, one column per channel. A channel moves when any
+  point differs from the baseline by more than 1e-6 of the channel's peak; the
+  report lists moved channels largest first, with the axis value (s, t, v, ...)
+  and row of the largest change. A changed point count, or a missing trace or
+  channel, also fails. Same workflow as `vd_golden`: read every moved channel,
+  `vd_traces('bless')`, commit the CSVs with the code. `[pass, R] = vd_traces`
+  returns instead of erroring, for scripts. To compare two commits without a
+  committed baseline, run `vd_traces('bless', [], d)` on one and
+  `vd_traces('check', [], d)` on the other, with `d` a scratch folder.
 - **`tests/ci_checks.py`** needs no MATLAB: every target in this README, every
   target states its assumptions, constants have one home, and similar.
+- **`tests/ci_comments.py`** lists every comment a change adds, edits or deletes,
+  and fails if there are any. `vd_golden` cannot see a comment that explains away
+  a shortcut, or a deleted `[verify]` flag. There is no override: read each line,
+  then merge with this one check still red.
 
 CI has no `TTC_Data/`, so it cannot rebuild or verify the tire fit. After
 editing anything in `tire/`, run `build_tire_coeffs` and `vd_selftest` on a
@@ -141,7 +165,8 @@ machine with the data before pushing.
 
 ## Contributing
 
-- One change per branch, through a pull request; CI must pass. Keep a physics
+- One change per branch, through a pull request; CI must pass (the separate
+  comment check may stay red once its lines have been read). Keep a physics
   change and a refactor in separate commits, and say in the pull request why any
   golden value moved.
 - Car properties live only in `cars/config_<CAR>.m`. For a what-if use `vd_set`;

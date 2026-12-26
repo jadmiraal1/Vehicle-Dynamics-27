@@ -25,6 +25,10 @@ lltd_neu = nan(1,n); trimmable = false(1,n);
 for i = 1:n
     chi = CHI_SWEEP(i);
     p2 = vd_set(p, 'mass_dist_f', chi);      % derived values follow
+    % Each split is judged with its brake bias set right for it, as the
+    % balance bar would be on the car: the ideal split stands in for that.
+    % (A fixed bias tuned for one split would penalise all the others.)
+    p2.brake_model = 'ideal';
 
     lltd_neu(i)  = balance_lltd(p2, V_LOW, LLTD_RANGE);
     trimmable(i) = lltd_neu(i) > LLTD_RANGE(1) && lltd_neu(i) < LLTD_RANGE(2);
@@ -81,7 +85,8 @@ fprintf(['  Lateral grip changes only %.1f %% across the sweep, so the split tra
         100*(max(ay)/min(ay)-1), 100*(accel(1)/accel(end)-1), 100*CHI_SWEEP(1), 100*CHI_SWEEP(end));
 fprintf(['Assumes: steady-state axle model. Transient yaw stability is not modelled, so\n' ...
          '         the %.0f %% stability floor is a placeholder until a transient model or a\n' ...
-         '         track test sets it.\n'], 100*CHI_FLOOR_CONV);
+         '         track test sets it. Braking uses the ideal brake split: each weight split\n' ...
+         '         assumes the balance bar is reset for it.\n'], 100*CHI_FLOOR_CONV);
 
 out = struct('chi', CHI_SWEEP, 'ay', ay, 'accel', accel, 'brake', brake, ...
              'lltd_neutral', lltd_neu, 'trimmable', trimmable, ...

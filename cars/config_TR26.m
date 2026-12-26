@@ -81,6 +81,10 @@ c.DI       = 0.75;        % [verify] PROVISIONAL
 c.I_rotor  = 0.0421;      % motor rotor inertia [kg*m^2]
 c.I_wheel  = 0.217;       % [verify] TR26 per-corner wheel+tire inertia [kg*m^2]
 
+% --- Brakes ---
+c.brake_bias_f = NaN;     % front share of brake TORQUE [-]. UNKNOWN: read TR26's
+                          % balance-bar setting. NaN -> braking runs ideal (warned).
+
 % --- Strategy assumptions ---
 % TR26 ran without regen as far as the records show.
 c.scenario.regen_capture = 0.00;   % [verify] TR26 had no regen implementation
