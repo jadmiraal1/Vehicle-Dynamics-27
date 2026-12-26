@@ -29,17 +29,17 @@ besty=y;
 bestscore=100000;
 tic
 
-for generation = 1:50000
+for generation = 1:10000
     nudge = 0.0001;
     if mod(generation,2) == 0
         nudge = -nudge;
     end
 
     if mod(generation,5000) == 0
-       toc
-        disp(bestscore);
+       %toc
+        %disp(bestscore);
         %disp(nudge);
-       tic
+       %tic
     end
 
     for v = 3:length-3
