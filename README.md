@@ -91,6 +91,7 @@ car's mass changes; `vd_selftest` refuses to run on a stale artifact.
 | `run_aero_gear_sensitivity` | how the aero package moves the best final drive | gear_aero_sensitivity.png |
 | `run_pack_targets` | accumulator series count | pack_targets.png |
 | `run_camber_targets` | what camber is worth: grip, balance, skidpad | camber_targets.png |
+| `run_suspension_camber_targets` | what roll stiffness is worth through camber: roll angle, wheel camber, lateral limit |
 | `run_cooling_targets` | powertrain heat, pack current, radiator and fan requirement | cooling_*.png |
 | `aligning_moment` | steering torque and caster chart (needs TTC_Data) | caster_target.png, aligning_moment.png |
 | `tire_report` | tire-fit figures (needs TTC_Data) | tire_*.png |
@@ -178,7 +179,8 @@ Set in `vehicle_params.m`; override per study with `vd_set`.
                                 a lower skidpad speed the car can hold) and endurance
                                 energy pays for it; 'off' leaves cornering loss out
     p.competition = 'fsae_mi_2026_ev'   real results that points are scored against
-
+    
+    p.suspension_model = 'typed' Camber is manually typed instead of computed and read directly.
 Quote numbers with the model they came from.
 
 ## Competition points
