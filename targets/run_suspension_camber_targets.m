@@ -33,7 +33,7 @@ gam = zeros(n, 4);
 lim = cell(n, 1);
 
 for i = 1:n
- q = vd_set(pc, 'K_roll_f', K(i)*p_camber.K_roll_f, 'K_roll_r', K(i)*p_camber.K_roll_r );
+ q = vd_set(p_camber, 'K_roll_f', K(i)*p_camber.K_roll_f, 'K_roll_r', K(i)*p_camber.K_roll_r );
  G = axle_grip(q, V_CORNER);
  ay(i)    = G.ay_lim_g;
  phi(i)   = G.camber.phi;
@@ -46,7 +46,7 @@ fprintf('\nRoll stiffness - %s  (tire %s)\n', p.car, p.tire_id);
 fprintf('  Lateral limit at %.0f m/s vs total roll stiffness (camber from roll and heave)\n', V_CORNER);
 fprintf('    %-8s %-10s %-9s %-9s %-12s %s\n', 'x config', 'roll [deg]', 'fo [deg]', 'fi [deg]', 'lateral [g]', 'change');
 for i = 1:n
-    fprintf('    %-8.2f %-10.2f %-9.2f %-9.2f %-12.3f %+.2f %%\n', K_SCALE(i), phi(i), ...
+    fprintf('    %-8.2f %-10.2f %-9.2f %-9.2f %-12.3f %+.2f %%\n', K(i), phi(i), ...
         gam(i,1), gam(i,2), ay(i), 100*(ay(i)/ay(3) - 1));
 end
 fprintf('\n');
